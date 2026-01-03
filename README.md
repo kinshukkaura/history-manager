@@ -1,6 +1,6 @@
 # History Manager
 
-A Chrome extension to save and manage links from your open tabs. Never lose track of important articles, papers, and resources again.
+A Chrome extension for people who have too many tabs open. Just save all your tab links to notion (or local) without bogging down your RAM with the browser and get to it later.
 
 ## Overview
 
