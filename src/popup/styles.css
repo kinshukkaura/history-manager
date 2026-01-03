@@ -188,3 +188,46 @@ body {
   font-size: 13px;
   line-height: 1.5;
 }
+
+/* Sync Status Bar */
+.sync-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e5e5e5;
+  font-size: 12px;
+}
+
+.sync-disabled {
+  color: #6b7280;
+}
+
+.sync-pending {
+  color: #d97706;
+}
+
+.sync-error {
+  color: #dc2626;
+  cursor: help;
+}
+
+.sync-ok {
+  color: #059669;
+}
+
+.sync-complete {
+  color: #059669;
+  font-weight: 500;
+}
+
+.settings-link {
+  color: #2563eb;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.settings-link:hover {
+  text-decoration: underline;
+}

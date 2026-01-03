@@ -1,8 +1,82 @@
-import type { Message, MessageResponse, SavedLink } from '@/types';
+import type { Message, MessageResponse, SavedLink, NotionConfig, NotionSyncStatus, AppSettings } from '@/types';
 import './styles.css';
 
 async function sendMessage<T>(message: Message): Promise<MessageResponse<T>> {
   return chrome.runtime.sendMessage(message);
+}
+
+let syncPollInterval: number | null = null;
+let lastSyncTime: number | null = null;
+
+async function updateSyncStatus(): Promise<void> {
+  const statusEl = document.getElementById('sync-status');
+  if (!statusEl) return;
+
+  const configResponse = await sendMessage<NotionConfig | null>({ type: 'GET_NOTION_CONFIG' });
+  const config = configResponse.data;
+
+  if (!config?.enabled) {
+    statusEl.innerHTML = `
+      <span class="sync-disabled">Notion sync disabled</span>
+      <a href="#" id="open-settings" class="settings-link">Settings</a>
+    `;
+    stopSyncPolling();
+  } else {
+    const statusResponse = await sendMessage<NotionSyncStatus>({ type: 'GET_SYNC_STATUS' });
+    const status = statusResponse.data || { pending: 0 };
+
+    if (status.pending > 0) {
+      statusEl.innerHTML = `
+        <span class="sync-pending">Syncing ${status.pending} link${status.pending > 1 ? 's' : ''}...</span>
+        <a href="#" id="open-settings" class="settings-link">Settings</a>
+      `;
+      startSyncPolling();
+    } else if (status.lastError) {
+      statusEl.innerHTML = `
+        <span class="sync-error" title="${status.lastError}">Sync error</span>
+        <a href="#" id="open-settings" class="settings-link">Settings</a>
+      `;
+      stopSyncPolling();
+    } else if (status.lastSync && (!lastSyncTime || status.lastSync > lastSyncTime)) {
+      // Sync just completed
+      lastSyncTime = status.lastSync;
+      statusEl.innerHTML = `
+        <span class="sync-complete">Sync complete</span>
+        <a href="#" id="open-settings" class="settings-link">Settings</a>
+      `;
+      stopSyncPolling();
+      // Revert to "connected" after 3 seconds
+      setTimeout(() => {
+        const el = document.getElementById('sync-status');
+        if (el && el.querySelector('.sync-complete')) {
+          updateSyncStatus();
+        }
+      }, 3000);
+    } else {
+      statusEl.innerHTML = `
+        <span class="sync-ok">Notion connected</span>
+        <a href="#" id="open-settings" class="settings-link">Settings</a>
+      `;
+      stopSyncPolling();
+    }
+  }
+
+  document.getElementById('open-settings')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    chrome.runtime.openOptionsPage();
+  });
+}
+
+function startSyncPolling(): void {
+  if (syncPollInterval) return;
+  syncPollInterval = window.setInterval(updateSyncStatus, 1000);
+}
+
+function stopSyncPolling(): void {
+  if (syncPollInterval) {
+    clearInterval(syncPollInterval);
+    syncPollInterval = null;
+  }
 }
 
 function downloadJSON(links: SavedLink[], filename: string): void {
@@ -73,6 +147,7 @@ function init(): void {
       <header class="header">
         <h1>History Manager</h1>
       </header>
+      <div id="sync-status" class="sync-status"></div>
       <div class="actions">
         <button id="save-current" class="btn btn-primary">Save Current Tab</button>
         <button id="save-all" class="btn btn-secondary">Save All Tabs</button>
@@ -89,23 +164,35 @@ function init(): void {
   document.getElementById('save-current')?.addEventListener('click', async () => {
     await sendMessage({ type: 'SAVE_CURRENT_TAB' });
     await renderLinks();
+    await updateSyncStatus();
   });
 
   document.getElementById('save-all')?.addEventListener('click', async () => {
     await sendMessage({ type: 'SAVE_ALL_TABS' });
     await renderLinks();
+    await updateSyncStatus();
   });
 
   document.getElementById('export-clear')?.addEventListener('click', async () => {
-    const response = await sendMessage<SavedLink[]>({ type: 'EXPORT_AND_CLEAR' });
-    if (response.success && response.data && response.data.length > 0) {
-      const date = new Date().toISOString().split('T')[0];
-      downloadJSON(response.data, `history-manager-${date}.json`);
+    const settingsResponse = await sendMessage<AppSettings>({ type: 'GET_APP_SETTINGS' });
+    const settings = settingsResponse.data;
+
+    if (settings?.downloadOnDelete) {
+      // Download then clear
+      const response = await sendMessage<SavedLink[]>({ type: 'EXPORT_AND_CLEAR' });
+      if (response.success && response.data && response.data.length > 0) {
+        const date = new Date().toISOString().split('T')[0];
+        downloadJSON(response.data, `history-manager-${date}.json`);
+      }
+    } else {
+      // Just clear without download
+      await sendMessage({ type: 'CLEAR_ALL_LINKS' });
     }
     await renderLinks();
   });
 
   renderLinks();
+  updateSyncStatus();
 }
 
 document.addEventListener('DOMContentLoaded', init);

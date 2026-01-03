@@ -5,6 +5,7 @@ module.exports = {
   entry: {
     popup: './src/popup/index.ts',
     background: './src/background/index.ts',
+    options: './src/options/index.ts',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),

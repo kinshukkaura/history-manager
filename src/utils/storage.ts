@@ -1,6 +1,12 @@
-import type { SavedLink, StorageData } from '@/types';
+import type { SavedLink, StorageData, AppSettings } from '@/types';
 
 const STORAGE_KEY = 'history_manager_data';
+const APP_SETTINGS_KEY = 'app_settings';
+
+const DEFAULT_APP_SETTINGS: AppSettings = {
+  urlBlocklist: [],
+  downloadOnDelete: true
+};
 
 export async function getStorageData(): Promise<StorageData> {
   const result = await chrome.storage.local.get(STORAGE_KEY);
@@ -62,4 +68,24 @@ export async function clearAllLinks(): Promise<SavedLink[]> {
   const links = data.links;
   await setStorageData({ links: [] });
   return links;
+}
+
+// App Settings
+export async function getAppSettings(): Promise<AppSettings> {
+  const result = await chrome.storage.local.get(APP_SETTINGS_KEY);
+  return { ...DEFAULT_APP_SETTINGS, ...result[APP_SETTINGS_KEY] };
+}
+
+export async function saveAppSettings(settings: AppSettings): Promise<void> {
+  await chrome.storage.local.set({ [APP_SETTINGS_KEY]: settings });
+}
+
+export function isUrlBlocked(url: string, blocklist: string[]): boolean {
+  if (blocklist.length === 0) return false;
+  const urlLower = url.toLowerCase();
+  return blocklist.some(pattern => {
+    const patternLower = pattern.toLowerCase().trim();
+    if (!patternLower) return false;
+    return urlLower.includes(patternLower);
+  });
 }
